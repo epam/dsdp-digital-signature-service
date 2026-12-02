@@ -1,0 +1,123 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "digital-signature-service.name" . }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    configmap.reloader.stakater.com/reload: '{{ include "digital-signature-service.name" . }}'
+  labels:
+    {{- include "digital-signature-service.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.hpa.enabled }}
+  replicas: {{ .Values.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "digital-signature-service.selectorLabels" . | nindent 6 }}
+  strategy:
+    type: {{ .Values.global.deploymentStrategy | default "Recreate" }}
+  template:
+    metadata:
+      annotations:
+        {{- range $key, $value := .Values.podAnnotations }}
+        {{ $key }}: {{ $value | quote }}
+        {{- end }}
+        {{- if .Values.istio.sidecar.enabled }}
+        sidecar.istio.io/inject: 'true'
+        sidecar.istio.io/logLevel: {{ .Values.logLevel | default "info" | lower | quote }}
+        sidecar.istio.io/agentLogLevel: {{ printf "all:%s" (.Values.logLevel | default "info" | lower) | quote }}
+        {{- if .Values.istio.sidecar.requestsLimitsEnabled }}
+        {{- include "digital-signature-service.istioResources" . | nindent 8 }}
+        {{- else }}
+        inject.istio.io/templates: 'sidecar,emptyRequestsLimits'
+        {{- end }}
+        {{- end }}
+      labels:
+        {{- include "digital-signature-service.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "digital-signature-service.serviceAccountName" . }}
+      {{- if .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range .Values.global.imagePullSecrets }}
+        - name: {{ . }}
+        {{- end }}
+      {{- else if .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range .Values.image.pullSecrets }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      automountServiceAccountToken: {{ .Values.automountServiceAccountToken }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      schedulerName: {{ .Values.schedulerName }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      dnsPolicy: {{ .Values.dnsPolicy }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- with .Values.extraInitContainers }}
+      {{- tpl . $ | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ include "digital-signature-service.name" . }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.lifecycleHooks }}
+          lifecycle:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.container.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.container.extraEnvVars }}
+          env:
+            {{- tpl . $ | nindent 12 }}
+          {{- end }}
+          {{- with .Values.container.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: api
+              containerPort: {{ .Values.container.port }}
+              protocol: TCP
+          {{- with .Values.container.startupProbe }}
+          startupProbe:
+            {{- tpl . $ | nindent 12 }}
+          {{- end }}
+          {{- with .Values.container.livenessProbe }}
+          livenessProbe:
+            {{- tpl . $ | nindent 12 }}
+          {{- end }}
+          {{- with .Values.container.readinessProbe }}
+          readinessProbe:
+            {{- tpl . $ | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /app/config/application.yaml
+              subPath: application.yml
+              readOnly: true
+            {{- with .Values.container.extraVolumeMounts }}
+              {{- tpl . $ | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "digital-signature-service.name" . }}
+        {{- with .Values.container.extraVolumes }}
+          {{- tpl . $ | nindent 8 }}
+        {{- end }}

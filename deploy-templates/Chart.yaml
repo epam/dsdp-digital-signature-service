@@ -1,0 +1,11 @@
+apiVersion: v2
+name: digital-signature-service
+description: Unified digital signature service — multi-provider DSO facade (stub/asan/nop)
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+home: https://github.com/epam/dsdp-digital-signature-service
+sources:
+  - https://github.com/epam/dsdp-digital-signature-service
+maintainers:
+  - name: DEV Team

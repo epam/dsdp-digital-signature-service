@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "digital-signature-service.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "digital-signature-service.labels" . | nindent 4 }}
+data:
+  application.yml: |-
+    server:
+      port: {{ .Values.container.port }}
+      max-http-request-header-size: 32KB
+
+    spring:
+      application:
+        name: digital-signature-service
+
+    digital-signature:
+      provider: {{ index .Values "digital-signature" "provider" | default "stub" }}
+
+    external-context-service:
+      url: {{ index .Values "external-context-service" "url" | default "http://application-external-context-service" }}
+
+    digital-document-service:
+      url: {{ index .Values "digital-document-service" "url" | default "http://digital-document-service" }}
+
+    management:
+    {{- if eq .Values.global.deploymentMode "development" }}
+      endpoints:
+        web:
+          exposure:
+            include: "*"
+      tracing:
+        sampling:
+          probability: 1.0
+    {{- else }}
+      endpoints:
+        web:
+          exposure:
+            include: "health,prometheus"
+      tracing:
+        sampling:
+          probability: {{ .Values.config.tracing.samplingProbability | default 0.1 }}
+    {{- end }}
+    {{- if .Values.jaegerTracing.enabled }}
+      opentelemetry:
+        tracing:
+          export:
+            otlp:
+              endpoint: {{ .Values.otelExporter.endpoint | default "http://jaeger-collector:4317" }}
+    {{- end }}
+
+    springdoc:
+      api-docs:
+        enabled: {{ eq .Values.global.deploymentMode "development" }}
+      swagger-ui:
+        enabled: {{ eq .Values.global.deploymentMode "development" }}

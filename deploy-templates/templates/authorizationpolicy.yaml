@@ -1,0 +1,31 @@
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: {{ include "digital-signature-service.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "digital-signature-service.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "digital-signature-service.selectorLabels" . | nindent 6 }}
+  rules:
+    - from:
+        - source:
+            notRequestPrincipals:
+              - '*'
+      to:
+        - operation:
+            notPaths:
+              - /health
+              - /health?bundle=true
+              {{- if eq .Values.global.deploymentMode "development" }}
+              - /actuator*
+              - /openapi
+              - /swagger-ui/*
+              - /v3/api-docs*
+              {{- else }}
+              - /actuator/health*
+              - /actuator/prometheus*
+              {{- end }}
+  action: DENY
